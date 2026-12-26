@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Switchyard · A two-cart dispatch lab</title>
+<style>
+:root{color-scheme:light;--ink:#132e30;--green:#106b56;--lime:#cdf58b;--sand:#f5f3eb;--line:#c7d1c9}
+*{box-sizing:border-box}body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.48 system-ui;font-variant-numeric:tabular-nums}
+main{max-width:1100px;margin:auto;padding:24px clamp(14px,4vw,48px) 54px}
+header,.axis,.scale{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:2px solid var(--ink);padding-bottom:12px}header strong{letter-spacing:.13em}
+small,label,header,summary{font:700 13px/1.45 ui-monospace,monospace}header small{color:var(--green);text-align:right}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(32px,4.1vw,54px);letter-spacing:-.055em;line-height:1.05;margin:24px 0 12px}h2{font-size:21px;letter-spacing:-.03em}
+p{max-width:79ch;margin:10px 0 18px}output{font-weight:750;color:var(--green)}
+.grid{display:grid;grid-template-columns:1fr 2fr;gap:24px;margin:24px 0}
+button{font:inherit;cursor:pointer;color:inherit;border:1px solid #a2b7ac;padding:9px 11px;border-radius:7px;background:none}
+nav{display:grid;gap:6px;margin:8px 0 20px}nav button{text-align:left;font-size:15px}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}button:hover{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+:focus-visible{outline:3px solid #db6600;outline-offset:3px}
+input{width:100%;margin:10px 0;accent-color:var(--green)}.scale button{font-size:13px;padding:5px 10px}
+article{background:var(--ink);color:#fff;padding:22px;border-radius:16px;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+article small{color:var(--lime);font-size:12px}article b{display:block;font-size:clamp(22px,3.3vw,36px);letter-spacing:-.04em}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}svg{width:100%;display:block;margin:8px 0}
+#detail{border-top:1px solid #517073;padding-top:10px;font-size:14px}
+section{padding:18px 0 4px;border-top:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}.pair section:first-child{border-color:var(--green)}
+#robust{font-size:19px}mark{background:var(--lime);color:var(--ink);font-weight:750;padding:0 4px}
+details{border-top:1px solid var(--line)}summary{cursor:pointer;padding:17px 0}
+table{border-collapse:collapse;width:100%;font-size:15px;text-align:right}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+tr.win{background:var(--lime);font-weight:700}tr.out{color:#596865;background:#eaeae5}
+footer{font-size:13px;margin-top:24px}code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:780px){.grid,.pair{grid-template-columns:1fr;gap:14px}nav{grid-template-columns:1fr 1fr;margin-bottom:12px}nav button{font-size:14px}header small{font-size:10px}article{padding:14px}article small{font-size:10px}table{font-size:12px}th,td{padding:6px 2px}#detail{font-size:13px}.grid{margin:18px 0}}
+</style></head>
+<body><main>
+<header><strong>▰ SWITCHYARD</strong><small>OPTIMIZATION &amp; DECISION SCIENCE<br>OFFLINE LAB · SYNTHETIC CALLS</small></header>
+<h1>Can two carts reach every station in four minutes?</h1>
+<p>A production line has seven stations. To limit stoppages, every station must be within four minutes of a spare cart. Compare this guarantee with minimizing average travel as breakdowns shift east.</p>
+<div class="grid"><div>
+<small>01 / SHIFT RULE</small>
+<nav aria-label="Service constraint">
+<button data-rule="free">No restrictions</button>
+<button data-rule="cover">All stations ≤ 4 min</button>
+<button data-rule="center">Station D ≤ 2 min</button>
+<button data-rule="keep">Keep A or E in place</button>
+</nav>
+<div class="axis"><label for="mix">02 / EAST MIX</label><output id="share" for="mix"></output></div>
+<input type="range" id="mix" min="0" max="100" value="50" step="0.1">
+<div class="scale"><button data-p="0">West</button><button data-p="50">50 / 50</button><button data-p="100">East</button></div>
+</div>
+<article aria-live="polite"><div class="cards">
+<div><small>BEST SITES</small><b id="best"></b></div>
+<div><small>MIN / CALL</small><b id="cost"></b></div>
+<div><small>SLOWEST</small><b id="worst"></b></div></div>
+<figure><svg id="map" viewBox="0 0 600 172" role="img"></svg></figure>
+<div id="detail"></div></article></div>
+<div class="pair" aria-live="polite"><section>
+<h2>When the mix is unknown</h2><p id="robust"></p></section><section>
+<h2>When the best sites change</h2><p id="cuts"></p></section></div>
+<section id="guarantee">
+<h2>Why four minutes is the limit</h2>
+<p>To reach A and G within four minutes, one cart must be at A, B or C and the other at F or G. Only F can also reach E. To reach D from the remaining western sites requires C. That forces <mark>C + F</mark>. Its longest trips are four minutes, to A and E.</p>
+<p>At three minutes, no cart can cover two of A, D and G: their separations exceed twice the limit. E is four minutes from both neighbors and needs its own cart. Four carts at B, D, E and F suffice. Test the trade-off below. Each row counts only placements using the minimum number of carts.</p>
+<table><thead><tr><th>Time limit</th><th>Min carts</th><th>Ways</th><th>One layout</th></tr></thead><tbody id="limits"></tbody></table>
+<p>The tighter rule matters only if a slower response really stops production. With equal demand patterns, the four-minute guarantee costs six seconds per call compared with the fastest mean. This is travel time alone, not a prediction of financial loss.</p>
+</section>
+<details open><summary>Rank all 21 placements · minutes per call</summary>
+<p>Green marks the lowest feasible mean at the selected mix. A dash means the rule excludes that pair. Rankings use exact inputs before display rounding.</p>
+<table><thead><tr><th>Sites</th><th>West</th><th>East</th><th>Mix</th><th>Max wait</th><th>Max regret</th></tr></thead><tbody id="rows"></tbody></table>
+</details>
+<details open><summary>Reproduce the model and check the bound</summary>
+<p>Stations are at fixed points on a straight line. Positions are minutes of travel from A. These hypothetical call counts each total 100 per scenario. One call at a time, immediate departures and full return before the next call. Only outbound minutes count.</p>
+<table><thead><tr><th>Station</th><th>Position</th><th>West calls</th><th>East calls</th><th>Selected wait</th></tr></thead><tbody id="inputs"></tbody></table>
+<p>Choose distinct cart sites i and j. For station k dispatch the closer cart. Its wait is <code>dₖ = min(|xₖ − xᵢ|, |xₖ − xⱼ|)</code>. For east-pattern fraction p between 0 and 1, mean minutes per call are <code>C(p) = Σₖ [(1 − p)Wₖ + pEₖ]dₖ / 100</code>. A rule filters the 21 site pairs before optimization.</p>
+<p>Regret compares a fixed placement to the best feasible choice with advance knowledge of p. For placement a this is <code>maxᵦ [Cₐ(p) − Cᵦ(p)]</code> over feasible b. Each difference is linear in p, so its maximum occurs at an endpoint. Taking the larger endpoint regret is exact for every blend. We minimize that number. Ties favor lower worst travel time, then alphabetical order.</p>
+<p><strong>Hand check.</strong> B + F gives waits of 2, 0, 2, 5, 4, 0, 3 minutes. Both weighted sums are 230. The unconstrained endpoint minima are 205 and 210 per 100 calls, so its maximum regret is 0.25 minutes. Yet D waits five minutes. With a four-minute guarantee, F must cover G and E, leaving C to cover A through D. Check the pair table to see why a cart at G cannot cover E.</p>
+<p><strong>Where this breaks.</strong> If calls overlap, carts queue, travel speed depends on direction, or failures concentrate outside these two patterns, the bound does not describe actual downtime. Measure these effects before scheduling a shift.</p>
+</details>
+<footer>Synthetic example. The participant chose the four-minute all-station constraint to limit production stoppages. OpenAI ChatGPT / Codex assisted with the scenario, mathematics, code, checks and English text. Validation uses independent dispatch enumeration and browser checks. No field results are claimed.</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), X=[0,2,4,7,11,15,18], W=[30,15,10,15,15,10,5], E=[5,5,10,10,15,25,30], L='ABCDEFG';
+const pairs=[];
+for(let i=0;i<7;i++)for(let j=i+1;j<7;j++){
+ const d=X.map(x=>Math.min(Math.abs(x-X[i]),Math.abs(x-X[j])));
+ const sum=v=>v.reduce((t,n,k)=>t+n*d[k],0);
+ pairs.push({i,j,name:L[i]+' + '+L[j],d,w:sum(W),e:sum(E),max:Math.max(...d)});
+}
+// Enumerate every nonempty subset, independently of the two-cart ranking.
+function coverage(limit){
+ const layouts=[];
+ for(let mask=1;mask<(1<<X.length);mask++){
+  const sites=X.map((x,i)=>i).filter(i=>mask&(1<<i));
+  if(X.every(x=>sites.some(i=>Math.abs(x-X[i])<=limit))) layouts.push(sites);
+ }
+ const size=Math.min(...layouts.map(a=>a.length));
+ return layouts.filter(a=>a.length===size);
+}
+$('limits').innerHTML=[2,3,4,5].map(t=>{
+ const a=coverage(t);
+ return '<tr class="'+(t===4?'win':'')+'"><td>'+t+' min</td><td>'+a[0].length+'</td><td>'+a.length+'</td><td>'+a[0].map(i=>L[i]).join(' + ')+'</td></tr>';
+}).join('');
+const eligible={free:()=>true,cover:r=>r.max<=4,center:r=>r.d[3]<=2,keep:r=>[r.i,r.j].some(x=>x===0||x===4)};
+const avg=(r,n)=>r.w*(1000-n)+r.e*n, fmt=v=>(v/100000).toFixed(2), regret=v=>(v/100).toFixed(2);
+let mode='cover';
+function compute(rule,n){
+ const feasible=pairs.filter(eligible[rule]);
+ const min=fn=>Math.min(...feasible.map(fn)), west=min(r=>r.w),east=min(r=>r.e);
+ const ranked=pairs.map(r=>({...r,c:avg(r,n),ok:eligible[rule](r),reg:Math.max(r.w-west,r.e-east)}))
+   .sort((a,b)=>b.ok-a.ok||a.c-b.c||a.max-b.max||a.i-b.i||a.j-b.j);
+ const safe=ranked.filter(r=>r.ok).sort((a,b)=>a.reg-b.reg||a.max-b.max||a.i-b.i||a.j-b.j)[0];
+ return {ranked,safe,feasible,penalty:ranked[0].c-Math.min(...ranked.map(r=>r.c))};
+}
+function transitions(feasible){
+ const cuts=[];
+ for(const a of feasible)for(const b of feasible){
+  const top=b.w-a.w,bot=top+a.e-b.e;
+  if(top>0&&bot>top&&feasible.every(r=>a.w*(bot-top)+a.e*top<=r.w*(bot-top)+r.e*top)){
+   cuts.push([top/bot,a.name,b.name]);
+  }
+ }
+ return cuts.sort((a,b)=>a[0]-b[0]).map(([p,a,b])=>a+' → '+b+' at '+(100*p).toFixed(2)+'% east.').join(' ')||'C + F stays optimal for every mix. Tightening the limit by just one minute doubles the required fleet from two to four carts.';
+}
+function render(){
+ const n=Math.round(Number($('mix').value)*10);
+ const {ranked,safe,feasible,penalty}=compute(mode,n),r=ranked[0];
+ $('share').textContent=(n/10).toFixed(1)+'%';
+ $('best').textContent=r.name;$('cost').textContent=fmt(r.c);$('worst').textContent=r.max+' min';
+ $('detail').textContent=feasible.length+' of 21 feasible · '+fmt(penalty)+' extra min/call vs unrestricted optimum. Slowest at '+[...L].filter((s,k)=>r.d[k]===r.max).join(', ')+'.';
+ $('robust').innerHTML='Park at <mark>'+safe.name+'</mark>. Worst regret is '+regret(safe.reg)+' min/call among feasible pairs. '+(feasible.length===1?'Zero regret means there is only one legal choice. The response guarantee still has a cost.':'The slowest station waits '+safe.max+' minutes.');
+ $('cuts').textContent=transitions(feasible);
+ $('rows').innerHTML=ranked.map(t=>'<tr class="'+(!t.ok?'out':t.c===r.c?'win':'')+'"><td>'+t.name+'</td>'+[regret(t.w),regret(t.e),fmt(t.c),t.max,t.ok?regret(t.reg):'—'].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+ $('inputs').innerHTML=X.map((x,k)=>'<tr><td>'+L[k]+'</td><td>'+x+'</td><td>'+W[k]+'</td><td>'+E[k]+'</td><td>'+r.d[k]+'</td></tr>').join('');
+ $('map').setAttribute('aria-label','Call shares, carts at '+r.name+'. Station waits in minutes: '+r.d.join(', '));
+ $('map').innerHTML='<path d="M28 100 H568" stroke="#a1c7bb" stroke-width="3"/>'+X.map((x,k)=>{
+  const a=28+x*30,h=(W[k]*(1000-n)+E[k]*n)/500;
+  return '<g transform="translate('+a+',0)" fill="white" text-anchor="middle" font-size="18"><rect x="-11" y="'+(84-h)+'" width="22" height="'+h+'" fill="#a5d8bd"/><text font-size="16" y="'+(78-h)+'">'+Number((h/2).toFixed(1))+'%</text>'+(k===r.i||k===r.j?'<path fill="#ffd369" d="M0 89L11 100L0 111L-11 100Z"/>':'<circle cy="100" r="5"/>')+'<text y="133">'+L[k]+'</text><text y="158" fill="#cdf58b">'+r.d[k]+'m</text></g>'}).join('');
+ document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.p)*10===n));
+ document.querySelectorAll('[data-rule]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rule===mode));
+}
+$('mix').oninput=render;
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('mix').value=b.dataset.p;render()});
+document.querySelectorAll('[data-rule]').forEach(b=>b.onclick=()=>{mode=b.dataset.rule;render()});
+render();
+</script></body></html>
